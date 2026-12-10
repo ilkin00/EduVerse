@@ -46,3 +46,17 @@ Thumbs.db
 **/*secret*
 **/credentials*
 **/password*
+
+# sırlar / üretilen dosyalar
+.env
+**/.env
+nginx/certbot/
+nginx/logs/
+backup-domain-*/
+*.zip
+*.bak
+*.bak2
+node_modules/
+**/node_modules/
+eduverse-web/dist/
+__pycache__/

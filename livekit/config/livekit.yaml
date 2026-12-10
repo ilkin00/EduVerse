@@ -6,7 +6,7 @@ rtc:
   port_range_start: 50000
   port_range_end: 50100
   use_external_ip: false
-  node_ip: 192.168.100.136    # ← KRİTİK: Host makinenin IP'si
+  node_ip: 82.146.63.30
 
 redis:
   address: redis:6379  
