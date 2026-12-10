@@ -10,6 +10,7 @@ from app.schemas.file import FileResponse, FileCreate
 from app.api.v1.endpoints.auth import get_current_user
 from app.services.file_service import FileService, UPLOAD_DIR
 from fastapi.responses import FileResponse as FastAPIFileResponse
+from app.api.plan_deps import check_storage_before
 import shutil
 
 router = APIRouter()
@@ -35,6 +36,8 @@ async def upload_file(
         if note.user_id != current_user.id:
             raise HTTPException(status_code=403, detail="Bu nota dosya ekleme yetkiniz yok")
     
+    check_storage_before(db, current_user)
+
     # Dosyayı kaydet
     try:
         file_info = await FileService.save_upload_file(file, current_user.id)
@@ -43,6 +46,18 @@ async def upload_file(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Dosya kaydedilemedi: {str(e)}")
     
+    # Plan depolama limiti (aşılırsa dosya silinir)
+    from app.services.billing import limits_of
+    _lim = limits_of(current_user)["storage_bytes"]
+    if _lim is not None:
+        from app.api.plan_deps import storage_used
+        if storage_used(db, current_user.id) + (file_info["file_size"] or 0) > _lim:
+            try:
+                os.remove(file_info["file_path"])
+            except OSError:
+                pass
+            raise HTTPException(status_code=403, detail="Depolama limitini aşıyor. Planını yükselt veya dosya sil.")
+
     # Veritabanına kaydet
     db_file = FileModel(
         filename=file_info["filename"],

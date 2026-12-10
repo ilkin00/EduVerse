@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, status, WebSocket, WebSocketDisconnect, Query
+from sqlalchemy import or_, and_
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from datetime import datetime
@@ -8,7 +9,10 @@ from app.core.database import get_db
 from app.core.config import settings
 from app.models.user import User
 from app.models.room import Room, RoomParticipant
-from app.schemas.room import RoomCreate, RoomUpdate, RoomResponse, RoomParticipantResponse, RoleUpdate, MuteUpdate, RoomJoinResponse
+from app.schemas.room import RoomCreate, RoomUpdate, RoomResponse, RoomParticipantResponse, RoleUpdate, MuteUpdate, RoomJoinResponse, RoomInviteResponse
+from app.models.block import Block
+from app.models.friendship import Friendship, FriendshipStatus
+from app.services.notification_service import NotificationService
 from app.api.v1.endpoints.auth import get_current_user
 from app.services.livekit_service import livekit_service
 
@@ -76,13 +80,21 @@ def read_rooms(
     skip: int = 0,
     limit: int = 100,
     room_type: Optional[str] = None,
+    search: Optional[str] = Query(None, min_length=1, max_length=100),
+    active: Optional[bool] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Odaları listele"""
-    query = db.query(Room).filter(Room.is_active == True)
+    """Odaları listele (isim/açıklamaya göre arama destekli)"""
+    query = db.query(Room)
+    # Varsayılan: sadece aktif odalar. active=false verilirse pasif odalar listelenir.
+    query = query.filter(Room.is_active == (True if active is None else active))
     if room_type:
         query = query.filter(Room.room_type == room_type)
+    if search:
+        like = f"%{search}%"
+        query = query.filter(or_(Room.name.ilike(like), Room.description.ilike(like)))
+    query = query.order_by(Room.created_at.desc())
     
     rooms = query.offset(skip).limit(limit).all()
     
@@ -101,8 +113,16 @@ def create_room(
     current_user: User = Depends(get_current_user)
 ):
     """Yeni oda oluştur - LiveKit token ile"""
+    from app.services.billing import limits_of
+    _lim = limits_of(current_user)
+    _owned = db.query(Room).filter(Room.owner_id == current_user.id, Room.is_active == True).count()
+    if _owned >= _lim["concurrent_rooms"]:
+        raise HTTPException(status_code=403, detail=f"Planında en fazla {_lim['concurrent_rooms']} aktif oda açabilirsin")
+    _data = room.model_dump()
+    if _data.get("max_participants") is None or _data["max_participants"] > _lim["room_participants"]:
+        _data["max_participants"] = _lim["room_participants"]
     db_room = Room(
-        **room.model_dump(),
+        **_data,
         owner_id=current_user.id
     )
     db.add(db_room)
@@ -166,7 +186,11 @@ def update_room(
     if user_role not in ["owner", "admin"]:
         raise HTTPException(status_code=403, detail="Bu odayı güncelleme yetkiniz yok")
     
+    from app.services.billing import limits_of
+    _max = limits_of(current_user)["room_participants"]
     for key, value in room_update.model_dump(exclude_unset=True).items():
+        if key == "max_participants" and value is not None and value > _max:
+            raise HTTPException(status_code=403, detail=f"Planında oda başına en fazla {_max} katılımcı olabilir")
         setattr(room, key, value)
     
     db.commit()
@@ -309,6 +333,76 @@ def get_participants(
         p.username = user.username if user else None
     
     return participants
+
+@router.post("/{room_id}/invite/{user_id}", response_model=RoomInviteResponse)
+def invite_to_room(
+    room_id: int,
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Bir arkadaşı odaya davet et (bildirim + push gönderir)."""
+    room = db.query(Room).filter(Room.id == room_id, Room.is_active == True).first()
+    if not room:
+        raise HTTPException(status_code=404, detail="Oda bulunamadı")
+
+    if user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="Kendinizi davet edemezsiniz")
+
+    # Davet eden kişi odada olmalı ve banlı olmamalı
+    inviter = db.query(RoomParticipant).filter(
+        RoomParticipant.room_id == room_id,
+        RoomParticipant.user_id == current_user.id,
+        RoomParticipant.is_banned == False
+    ).first()
+    if not inviter:
+        raise HTTPException(status_code=403, detail="Davet göndermek için odada olmalısınız")
+
+    # Private odada sadece owner/admin/moderator davet edebilir
+    if room.room_type == "private" and inviter.role not in ("owner", "admin", "moderator"):
+        raise HTTPException(status_code=403, detail="Bu odaya davet gönderme yetkiniz yok")
+
+    target = db.query(User).filter(User.id == user_id, User.is_active == True).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+
+    blocked = db.query(Block).filter(
+        or_(
+            and_(Block.user_id == current_user.id, Block.blocked_user_id == user_id),
+            and_(Block.user_id == user_id, Block.blocked_user_id == current_user.id)
+        )
+    ).first()
+    if blocked:
+        raise HTTPException(status_code=403, detail="Bu kullanıcıyı davet edemezsiniz")
+
+    # Sadece arkadaşlar davet edilebilir
+    friendship = db.query(Friendship).filter(
+        or_(
+            and_(Friendship.user_id == current_user.id, Friendship.friend_id == user_id),
+            and_(Friendship.user_id == user_id, Friendship.friend_id == current_user.id)
+        ),
+        Friendship.status == FriendshipStatus.ACCEPTED
+    ).first()
+    if not friendship:
+        raise HTTPException(status_code=403, detail="Sadece arkadaşlarınızı davet edebilirsiniz")
+
+    banned = db.query(RoomParticipant).filter(
+        RoomParticipant.room_id == room_id,
+        RoomParticipant.user_id == user_id,
+        RoomParticipant.is_banned == True
+    ).first()
+    if banned:
+        raise HTTPException(status_code=400, detail="Bu kullanıcı odadan engellenmiş")
+
+    NotificationService.create_room_invite_notification(
+        db=db,
+        to_user_id=user_id,
+        from_username=current_user.username,
+        room_name=room.name,
+        room_id=room_id,
+    )
+    return RoomInviteResponse(message="Davet gönderildi", room_id=room_id, invited_user_id=user_id)
+
 
 @router.put("/{room_id}/role/{user_id}")
 def update_user_role(

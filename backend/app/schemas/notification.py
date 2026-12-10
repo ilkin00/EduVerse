@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, Dict, Any
 from datetime import datetime
 
@@ -22,6 +22,14 @@ class NotificationResponse(NotificationBase):
 
 class NotificationUpdate(BaseModel):
     is_read: bool
+
+class PushTokenRegister(BaseModel):
+    token: str = Field(..., min_length=10, max_length=255)
+    platform: Optional[str] = Field(None, max_length=20)
+    device_name: Optional[str] = Field(None, max_length=100)
+
+class PushTokenRemove(BaseModel):
+    token: str
 
 class UnreadCountResponse(BaseModel):
     unread_count: int

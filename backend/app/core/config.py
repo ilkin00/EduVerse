@@ -1,4 +1,4 @@
-113;9uimport os
+import os
 import secrets
 from typing import Optional, List
 from pydantic_settings import BaseSettings
@@ -53,6 +53,14 @@ class Settings(BaseSettings):
     WORKERS: int = 4
     MAX_REQUESTS: int = 1000
     
+    # Abonelik / ödeme
+    PUBLIC_BASE_URL: str = "http://localhost:8000"   # ödeme sayfası bağlantısı için dış adres
+    PAYMENT_PROVIDER: str = "none"                   # none | yookassa (ileride)
+    PAYMENT_DEV_MODE: bool = False                   # True: ödeme sayfasında "ödemeyi simüle et" düğmesi
+    PLAN_PRICES_JSON: Optional[str] = None           # fiyat geçersiz kılma (kuruş)
+    YOOKASSA_SHOP_ID: Optional[str] = None
+    YOOKASSA_SECRET_KEY: Optional[str] = None
+
     # CORS
     BACKEND_CORS_ORIGINS: List[str] = [
         "https://app.eduvers.site",
@@ -76,6 +84,9 @@ class Settings(BaseSettings):
             )
 
 settings = Settings()
+
+from app.core.plans import apply_price_overrides  # noqa: E402
+apply_price_overrides(settings.PLAN_PRICES_JSON)
 
 # Validation
 if not settings.SECRET_KEY or settings.SECRET_KEY == "CHANGE_ME":

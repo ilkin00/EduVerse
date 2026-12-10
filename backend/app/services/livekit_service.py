@@ -21,9 +21,14 @@ class LiveKitService:
         is_teacher: bool = False,
         ttl: int = 3600,
     ) -> str:
-        """Optimized token generation with caching"""
+        """Optimized token generation with caching.
 
-        # Cache key
+        NOT: Artık HERKES yayın yapabilir (kamera/mikrofon açabilir).
+        is_teacher parametresi geriye dönük uyumluluk için tutuluyor,
+        ileride rol bazlı kısıtlama gerekirse kullanılabilir.
+        """
+
+        # Cache key - rol değişimi cache'i bozmasın diye is_teacher'ı da ekle
         cache_key = f"{room_name}:{participant_identity}:{is_teacher}"
 
         # Cache kontrolü
@@ -33,13 +38,13 @@ class LiveKitService:
                 logger.info(f"Token cache hit for {participant_identity}")
                 return token_data
 
-        # Video grant - sadece kesin çalışan alanlar
+        # Video grant - HERKES yayın yapabilsin, herkes konuşabilsin
         video_grant = api.VideoGrants(
             room_join=True,
             room=room_name,
-            can_publish=is_teacher,
-            can_subscribe=True,
-            can_publish_data=is_teacher,
+            can_publish=True,          # herkes kamera/mikrofon açabilir
+            can_subscribe=True,        # herkes izleyebilir
+            can_publish_data=True,     # herkes veri (chat/draw) gönderebilir
         )
 
         # Token üret

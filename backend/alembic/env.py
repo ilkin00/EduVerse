@@ -19,10 +19,18 @@ from app.models.block import Block
 from app.models.note import Note
 from app.models.file import File
 from app.models.room import Room
+from app.models.push_token import PushToken
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
+
+# Bağlantı adresini alembic.ini'deki sabit şifre yerine uygulamanın ayarlarından (.env) al
+from app.core.config import settings as _app_settings
+config.set_main_option(
+    "sqlalchemy.url",
+    _app_settings.DATABASE_URL.replace("+asyncpg", "").replace("%", "%%"),
+)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

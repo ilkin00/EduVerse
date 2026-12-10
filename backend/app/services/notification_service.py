@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 from app.models.notification import Notification
 from app.schemas.notification import NotificationCreate
+from app.services.push_service import send_push_async
 from typing import List, Optional
 
 class NotificationService:
@@ -18,6 +19,9 @@ class NotificationService:
         db.add(notification)
         db.commit()
         db.refresh(notification)
+
+        # Push bildirimi (ayarlara saygılı, best-effort, thread'de)
+        send_push_async(user_id, type, title, body, data)
         return notification
     
     @staticmethod

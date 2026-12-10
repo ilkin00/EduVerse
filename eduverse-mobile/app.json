@@ -1,0 +1,67 @@
+{
+  "expo": {
+    "name": "EduVerse",
+    "slug": "eduverse",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#0A0A0F",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0A0A0F"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "android": {
+      "package": "com.anonymous.eduverse",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0A0A0F"
+      },
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "CAMERA",
+        "RECORD_AUDIO",
+        "MODIFY_AUDIO_SETTINGS",
+        "POST_NOTIFICATIONS",
+        "VIBRATE"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#6366F1"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "EduVerse profil fotoğrafı ve dosya eklemek için galerinize erişir.",
+          "cameraPermission": "EduVerse fotoğraf çekebilmek için kameraya erişir."
+        }
+      ],
+      [
+        "expo-av",
+        {
+          "microphonePermission": "EduVerse sesli not ve görüntülü görüşme için mikrofona erişir."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "a66a3b8c-7c82-4bf0-b67d-f0f31b55ac7d"
+      }
+    },
+    "owner": "ilkin00"
+  }
+}

@@ -16,6 +16,7 @@ class User(Base):
     is_active = Column(Boolean, default=True)
     role = Column(String(50), default="student")
     subscription_tier = Column(String(50), default="free")
+    subscription_expires_at = Column(DateTime(timezone=True), nullable=True)
     last_seen = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())

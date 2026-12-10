@@ -7,12 +7,37 @@ from app.api import deps  # YENİ
 from app.models.user import User
 from app.models.friendship import Friendship, FriendshipStatus
 from app.models.block import Block
+from app.models.settings import UserSettings
 from app.schemas.friendship import (
-    FriendWithStatusSchema, FriendshipRequestSchema,
+    FriendWithStatusSchema, FriendshipRequestSchema, FriendUserSchema,
     BlockResponseSchema, FriendStatusResponse
 )
+from app.schemas.user import PublicProfileResponse
+from app.services import presence
+from app.services.notification_service import NotificationService
 
 router = APIRouter()
+
+
+def _presence_for(db: Session, users: List[User]) -> dict:
+    """{user_id: (is_online | None, last_seen | None)} - karşı tarafın gizlilik ayarlarına göre."""
+    ids = [u.id for u in users]
+    if not ids:
+        return {}
+    settings_by_user = {
+        s.user_id: s for s in db.query(UserSettings).filter(UserSettings.user_id.in_(ids)).all()
+    }
+    online = presence.online_map(ids)
+    out = {}
+    for u in users:
+        s = settings_by_user.get(u.id)
+        show_online = True if s is None else bool(s.show_online_status)
+        show_seen = True if s is None else bool(s.show_last_seen)
+        out[u.id] = (
+            online.get(u.id, False) if show_online else None,
+            u.last_seen if show_seen else None,
+        )
+    return out
 
 @router.get("/", response_model=List[FriendWithStatusSchema])
 def get_friends(
@@ -31,13 +56,33 @@ def get_friends(
         Friendship.status == FriendshipStatus.ACCEPTED
     ).all()
     
+    friend_ids = [
+        f.friend_id if f.user_id == current_user_id else f.user_id for f in friendships
+    ]
+    friends_by_id = {
+        u.id: u for u in db.query(User).filter(User.id.in_(friend_ids)).all()
+    } if friend_ids else {}
+    presence_info = _presence_for(db, list(friends_by_id.values()))
+
+    needle = search.lower() if search else None
     result = []
     for f in friendships:
         friend_id = f.friend_id if f.user_id == current_user_id else f.user_id
-        friend = db.query(User).filter(User.id == friend_id).first()
+        friend = friends_by_id.get(friend_id)
         if friend:
+            if needle and needle not in (friend.username or "").lower() \
+                    and needle not in (friend.full_name or "").lower():
+                continue
+            is_online, last_seen = presence_info.get(friend.id, (None, None))
             result.append(FriendWithStatusSchema(
-                user=friend,
+                user=FriendUserSchema(
+                    id=friend.id,
+                    username=friend.username,
+                    full_name=friend.full_name,
+                    is_active=friend.is_active,
+                    is_online=is_online,
+                    last_seen=last_seen,
+                ),
                 friendship_id=f.id,
                 status=f.status,
                 created_at=f.created_at,
@@ -123,20 +168,39 @@ def send_friend_request(
         )
     ).first()
     
+    target = db.query(User).filter(User.id == user_id, User.is_active == True).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+
     if existing:
         if existing.status == FriendshipStatus.ACCEPTED:
             raise HTTPException(status_code=400, detail="Zaten arkadaşsınız")
         elif existing.status == FriendshipStatus.PENDING:
             raise HTTPException(status_code=400, detail="Zaten bekleyen istek var")
-    
-    friendship = Friendship(
-        user_id=current_user_id,
-        friend_id=user_id,
-        requester_id=current_user_id,
-        status=FriendshipStatus.PENDING
-    )
-    db.add(friendship)
-    db.commit()
+        # Daha önce reddedilmiş: yeni satır açmak yerine mevcut kaydı yeniden aç
+        existing.user_id = current_user_id
+        existing.friend_id = user_id
+        existing.requester_id = current_user_id
+        existing.status = FriendshipStatus.PENDING
+        db.commit()
+    else:
+        friendship = Friendship(
+            user_id=current_user_id,
+            friend_id=user_id,
+            requester_id=current_user_id,
+            status=FriendshipStatus.PENDING
+        )
+        db.add(friendship)
+        db.commit()
+
+    # Bildirim (+ push); hata isteği bozmasın
+    try:
+        NotificationService.create_friend_request_notification(
+            db=db, to_user_id=user_id, from_username=current_user.username
+        )
+    except Exception as e:
+        print(f"Friend request notification error: {e}")
+
     return {"message": "İstek gönderildi"}
 
 @router.post("/accept/{request_id}")
@@ -319,3 +383,82 @@ def get_friend_status(
                 "friendship_id": friendship.id
             }
     return {"status": "none"}
+
+
+@router.get("/profile/{user_id}", response_model=PublicProfileResponse)
+def get_user_profile(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_user)
+):
+    """Kullanıcı profili - karşı tarafın gizlilik ayarına (profile_visibility) saygılı."""
+    user = db.query(User).filter(User.id == user_id, User.is_active == True).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+
+    blocked = db.query(Block).filter(
+        or_(
+            and_(Block.user_id == current_user.id, Block.blocked_user_id == user_id),
+            and_(Block.user_id == user_id, Block.blocked_user_id == current_user.id)
+        )
+    ).first()
+    if blocked and user_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+
+    friendship = db.query(Friendship).filter(
+        or_(
+            and_(Friendship.user_id == current_user.id, Friendship.friend_id == user_id),
+            and_(Friendship.user_id == user_id, Friendship.friend_id == current_user.id)
+        )
+    ).first()
+    is_friend = bool(friendship and friendship.status == FriendshipStatus.ACCEPTED)
+
+    if user_id == current_user.id:
+        f_status = "self"
+    elif is_friend:
+        f_status = "friends"
+    elif friendship and friendship.status == FriendshipStatus.PENDING:
+        f_status = "pending_sent" if friendship.requester_id == current_user.id else "pending_received"
+    else:
+        f_status = "none"
+
+    s = db.query(UserSettings).filter(UserSettings.user_id == user_id).first()
+    visibility = s.profile_visibility if s else "public"
+    if user_id != current_user.id:
+        if visibility == "private" or (visibility == "friends" and not is_friend):
+            # Profil gizli: sadece temel kimlik bilgisi
+            return PublicProfileResponse(
+                id=user.id, username=user.username, friendship_status=f_status
+            )
+
+    is_online, last_seen = _presence_for(db, [user]).get(user.id, (None, None))
+    return PublicProfileResponse(
+        id=user.id,
+        username=user.username,
+        full_name=user.full_name,
+        avatar=user.avatar,
+        bio=user.bio,
+        created_at=user.created_at,
+        is_online=is_online,
+        last_seen=last_seen,
+        friendship_status=f_status,
+    )
+
+
+@router.delete("/{friendship_id}")
+def remove_friend(
+    friendship_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(deps.get_current_user)
+):
+    """Arkadaşlıktan çıkar (veya gönderilmiş bekleyen isteği geri çek)."""
+    friendship = db.query(Friendship).filter(Friendship.id == friendship_id).first()
+    if not friendship or current_user.id not in (friendship.user_id, friendship.friend_id):
+        raise HTTPException(status_code=404, detail="Arkadaşlık bulunamadı")
+
+    if friendship.status == FriendshipStatus.PENDING and friendship.requester_id != current_user.id:
+        raise HTTPException(status_code=400, detail="Gelen isteği reddetmek için /reject kullanın")
+
+    db.delete(friendship)
+    db.commit()
+    return {"message": "Arkadaşlık silindi"}

@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgres:15-alpine
@@ -11,7 +9,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       TZ: Europe/Istanbul
     ports:
-      - "127.0.0.1:5432:5432"  # Only localhost
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./backend/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -32,7 +30,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: eduverse-redis
-    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru --requirepass ${REDIS_PASSWORD}
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru --requirepass ${REDIS_PASSWORD} --timeout 0 --tcp-keepalive 300
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
@@ -56,15 +54,17 @@ services:
     build: ./backend
     container_name: eduverse-backend
     restart: unless-stopped
+    command: gunicorn app.main:app --worker-class uvicorn.workers.UvicornWorker --workers 1 --bind 0.0.0.0:8000 --timeout 3600 --keep-alive 3600 --max-requests 0
     ports:
-      - "127.0.0.1:8000:8000"  # Only through nginx
+      - "0.0.0.0:8000:8000"
     env_file:
       - .env
     environment:
-      - RELOAD=false  # Production mode - CRITICAL
-      - WORKERS=4
+      - RELOAD=false
+      - WORKERS=1
     volumes:
-      - uploads_data:/app/uploads  # Volume instead of bind mount
+      - uploads_data:/app/uploads
+      - ./backend/app:/app/app
     depends_on:
       postgres:
         condition: service_healthy
@@ -93,6 +93,7 @@ services:
       - "7880:7880"
       - "7881:7881"
       - "7881:7881/udp"
+      - "50000-50100:50000-50100/udp"
     volumes:
       - ./livekit/config:/etc/livekit:ro
     networks:
@@ -106,6 +107,7 @@ services:
           memory: 1G
         reservations:
           memory: 512M
+
   web:
     build: ./web-build
     container_name: eduverse-web

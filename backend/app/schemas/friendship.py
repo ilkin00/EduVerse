@@ -14,6 +14,8 @@ class FriendUserSchema(BaseModel):
     username: str
     full_name: Optional[str] = None
     is_active: bool
+    is_online: Optional[bool] = None
+    last_seen: Optional[datetime] = None
     
     class Config:
         from_attributes = True

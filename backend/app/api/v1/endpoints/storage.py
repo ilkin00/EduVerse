@@ -27,8 +27,9 @@ def get_storage_usage(
     files_count = len(files)
     files_size = sum(f.file_size for f in files if f.file_size)
     
-    # Varsayılan depolama limiti (100 MB)
-    storage_limit = 100 * 1024 * 1024  # 100 MB in bytes
+    # Plan depolama limiti
+    from app.services.billing import limits_of
+    storage_limit = limits_of(current_user)["storage_bytes"] or 0
     
     return {
         "used": files_size,

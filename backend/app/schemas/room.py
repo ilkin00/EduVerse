@@ -37,6 +37,11 @@ class RoomResponse(BaseModel):
     class Config:
         from_attributes = True
 
+class RoomInviteResponse(BaseModel):
+    message: str
+    room_id: int
+    invited_user_id: int
+
 class RoomJoinResponse(BaseModel):
     message: str
     room_id: int

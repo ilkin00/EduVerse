@@ -1,106 +1,135 @@
 import asyncio
 import json
-from typing import Dict, Set, Optional
+import logging
+from typing import Dict, Set
 from fastapi import WebSocket
 import redis.asyncio as redis
 from app.core.config import settings
 
+logger = logging.getLogger(__name__)
+
+
 class WebSocketManager:
-    """Redis-backed WebSocket manager - No memory leaks"""
-    
+    CHANNEL_USER = "websocket:user"
+    CHANNEL_GLOBAL = "websocket:global"
+
     def __init__(self):
         self.redis_client = None
         self._local_connections: Dict[str, Set[WebSocket]] = {}
-        self._pubsub = None
-        
+        self._listener_task = None
+        self._running = False
+
     async def initialize(self):
-        """Redis connection pool oluştur"""
-        self.redis_client = await redis.from_url(
+        self._running = True
+        self.redis_client = redis.from_url(
             settings.REDIS_URL,
             encoding="utf-8",
             decode_responses=True,
-            max_connections=50  # Connection pooling
+            max_connections=200,
         )
-        self._pubsub = self.redis_client.pubsub()
-        await self._pubsub.subscribe("websocket:global")
-        asyncio.create_task(self._handle_redis_messages())
-    
+        self._listener_task = asyncio.create_task(self._listener_loop())
+        await asyncio.sleep(0.1)
+        print("✅ WebSocketManager initialized")
+        logger.info("✅ WebSocketManager initialized")
+
+    async def _listener_loop(self):
+        print("🔄 LISTENER: starting")
+        while self._running:
+            pubsub_client = None
+            pubsub = None
+            try:
+                pubsub_client = redis.from_url(
+                    settings.REDIS_URL,
+                    encoding="utf-8",
+                    decode_responses=True,
+                )
+                pubsub = pubsub_client.pubsub()
+                print("🔄 LISTENER: subscribing...")
+                await pubsub.subscribe(self.CHANNEL_USER)
+                await pubsub.subscribe(self.CHANNEL_GLOBAL)
+                print(f"✅ LISTENER: SUBSCRIBED to {self.CHANNEL_USER}, {self.CHANNEL_GLOBAL}")
+
+                async for message in pubsub.listen():
+                    if message.get("type") != "message":
+                        continue
+                    try:
+                        payload = json.loads(message["data"])
+                    except Exception:
+                        continue
+                    channel = message["channel"]
+                    if channel == self.CHANNEL_USER:
+                        target = str(payload.get("target_user_id"))
+                        data = payload.get("data")
+                        print(f"📨 REDIS GOT: target={target} local={target in self._local_connections}")
+                        if target in self._local_connections:
+                            sent = 0
+                            for ws in list(self._local_connections[target]):
+                                try:
+                                    await ws.send_json(data)
+                                    sent += 1
+                                except Exception as e:
+                                    print(f"❌ WS send: {e}")
+                            print(f"📨 REDIS_DELIVER: target={target} sent={sent}")
+
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                print(f"❌ LISTENER ERROR: {type(e).__name__}: {e}")
+                await asyncio.sleep(2)
+            finally:
+                if pubsub:
+                    try:
+                        await pubsub.unsubscribe()
+                        await pubsub.close()
+                    except Exception:
+                        pass
+                if pubsub_client:
+                    try:
+                        await pubsub_client.close()
+                    except Exception:
+                        pass
+
     async def connect(self, user_id: str, websocket: WebSocket):
-        """Kullanıcıyı LOCAL memory'e ekle (sadece bu instance)"""
         await websocket.accept()
-        
-        if user_id not in self._local_connections:
-            self._local_connections[user_id] = set()
-        self._local_connections[user_id].add(websocket)
-        
-        # Redis'te user online durumunu set et (TTL ile)
-        await self.redis_client.setex(f"user:online:{user_id}", 300, "1")
-        
-        # Diğer instance'lara bildir
-        await self.redis_client.publish("websocket:global", json.dumps({
-            "type": "user_online",
-            "user_id": user_id
-        }))
-        
-        return True
-    
+        uid = str(user_id)
+        if uid not in self._local_connections:
+            self._local_connections[uid] = set()
+        self._local_connections[uid].add(websocket)
+        try:
+            await self.redis_client.setex(f"user:online:{uid}", 300, "1")
+        except Exception:
+            pass
+        print(f"🔌 USER CONNECTED: {uid} (local={len(self._local_connections[uid])})")
+
     async def disconnect(self, user_id: str, websocket: WebSocket):
-        """Connection'ı temizle"""
-        if user_id in self._local_connections:
-            self._local_connections[user_id].discard(websocket)
-            if not self._local_connections[user_id]:
-                del self._local_connections[user_id]
-                await self.redis_client.delete(f"user:online:{user_id}")
-                
-                await self.redis_client.publish("websocket:global", json.dumps({
-                    "type": "user_offline",
-                    "user_id": user_id
-                }))
-    
+        uid = str(user_id)
+        if uid in self._local_connections:
+            self._local_connections[uid].discard(websocket)
+            if not self._local_connections[uid]:
+                del self._local_connections[uid]
+                try:
+                    await self.redis_client.delete(f"user:online:{uid}")
+                except Exception:
+                    pass
+
     async def send_to_user(self, user_id: str, data: dict):
-        """Redis üzerinden kullanıcıya mesaj gönder (cross-instance)"""
-        # Önce LOCAL bağlantıları kontrol et
-        if user_id in self._local_connections:
-            for ws in self._local_connections[user_id]:
+        uid = str(user_id)
+        local_count = 0
+        if uid in self._local_connections:
+            for ws in list(self._local_connections[uid]):
                 try:
                     await ws.send_json(data)
-                except:
+                    local_count += 1
+                except Exception:
                     pass
-        
-        # Diğer instance'lara mesajı ilet (eğer user bu instance'da yoksa)
-        await self.redis_client.publish("websocket:user", json.dumps({
-            "target_user_id": user_id,
-            "data": data
-        }))
-    
-    async def broadcast_to_room(self, room_id: str, data: dict):
-        """Odaya broadcast (Redis Stream ile)"""
-        await self.redis_client.publish(f"room:{room_id}", json.dumps(data))
-    
-    async def _handle_redis_messages(self):
-        """Redis'ten gelen mesajları dinle"""
-        async for message in self._pubsub.listen():
-            if message['type'] == 'message':
-                try:
-                    data = json.loads(message['data'])
-                    
-                    if data.get('type') == 'user_online':
-                        # User online oldu - cache'e al
-                        pass
-                    elif data.get('type') == 'user_offline':
-                        # User offline - cache'ten temizle
-                        pass
-                        
-                except Exception as e:
-                    print(f"Redis message error: {e}")
-    
-    async def get_online_users(self) -> list:
-        """Online kullanıcıları Redis'ten getir (SCAN ile)"""
-        users = []
-        async for key in self.redis_client.scan_iter("user:online:*"):
-            user_id = key.decode().split(":")[-1]
-            users.append(user_id)
-        return users
+        try:
+            await self.redis_client.publish(
+                self.CHANNEL_USER,
+                json.dumps({"target_user_id": uid, "data": data}),
+            )
+            print(f"📤 SEND_TO_USER: {uid} (local={local_count})")
+        except Exception as e:
+            print(f"❌ PUBLISH ERROR: {e}")
 
-# Singleton
+
 websocket_manager = WebSocketManager()

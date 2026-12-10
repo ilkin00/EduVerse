@@ -42,8 +42,32 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         
         return client_ip
     
+    def _user_limit(self, request: Request) -> int:
+        """Kullanıcının planına göre dakikalık istek limiti (misafir: varsayılan)"""
+        auth_header = request.headers.get("Authorization")
+        if not auth_header or not auth_header.startswith("Bearer "):
+            return self.default_limit
+        try:
+            from jose import jwt
+            payload = jwt.decode(auth_header.split(" ")[1], settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+            username = payload.get("sub")
+            if username:
+                from app.core.database import SessionLocal
+                from app.models.user import User
+                from app.services.billing import limits_of
+                db = SessionLocal()
+                try:
+                    user = db.query(User).filter(User.username == username).first()
+                    if user:
+                        return int(limits_of(user)["rate_limit"])
+                finally:
+                    db.close()
+        except Exception:
+            pass
+        return self.default_limit
+
     def _is_premium_user(self, request: Request) -> bool:
-        """Kullanıcının premium olup olmadığını kontrol et"""
+        """(eski) Kullanıcının premium olup olmadığını kontrol et"""
         auth_header = request.headers.get("Authorization")
         if not auth_header or not auth_header.startswith("Bearer "):
             return False
@@ -106,8 +130,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         
         client_id = self._get_client_id(request)
-        is_premium = self._is_premium_user(request)
-        limit = self.premium_limit if is_premium else self.default_limit
+        limit = self._user_limit(request)
         
         # Redis veya memory kullan
         if REDIS_AVAILABLE:
