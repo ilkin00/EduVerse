@@ -11,3 +11,4 @@ from app.models.notification import Notification
 from app.models.achievement import Achievement, UserAchievement, UserStats
 from app.models.push_token import PushToken
 from app.models.billing import PromoCode, PromoRedemption, Payment
+from app.models.lab import UserLab, LabExperiment

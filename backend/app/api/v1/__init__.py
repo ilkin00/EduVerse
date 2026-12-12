@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 from app.api.plan_deps import require_ai
-from app.api.v1.endpoints import auth, notes, rooms, files, ai, friends, chat, settings, storage, notifications, gamification, livekit, billing, admin_promo
+from app.api.v1.endpoints import auth, notes, rooms, files, ai, friends, chat, settings, storage, notifications, gamification, livekit, billing, admin_promo, labs
 
 router = APIRouter()
 
@@ -18,3 +18,4 @@ router.include_router(gamification.router, prefix="/gamification", tags=["gamifi
 router.include_router(livekit.router, prefix="/livekit", tags=["livekit"])
 router.include_router(billing.router, tags=["billing"])
 router.include_router(admin_promo.router, prefix="/admin", tags=["admin"])
+router.include_router(labs.router, prefix="/labs", tags=["labs"])

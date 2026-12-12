@@ -16,7 +16,13 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column('users', sa.Column('subscription_expires_at', sa.DateTime(timezone=True), nullable=True))
+    # Idempotent: tablo/kolon zaten varsa (ör. veritabanı elle kurulduysa) atlar
+    insp = sa.inspect(op.get_bind())
+    if 'subscription_expires_at' not in [c['name'] for c in insp.get_columns('users')]:
+        op.add_column('users', sa.Column('subscription_expires_at', sa.DateTime(timezone=True), nullable=True))
+    existing = set(insp.get_table_names())
+    if {'promo_codes', 'promo_redemptions', 'payments'} <= existing:
+        return
     op.create_table(
         'promo_codes',
         sa.Column('id', sa.Integer(), primary_key=True),

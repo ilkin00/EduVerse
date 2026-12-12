@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { Bell, Folder, GraduationCap, Home, LogOut, Menu, MessageCircle, Settings, Shield, Sparkles, CreditCard, StickyNote, Trophy, Users, Video, X } from 'lucide-react';
+import { Bell, FlaskConical, Folder, GraduationCap, Home, LogOut, Menu, MessageCircle, Settings, Shield, Sparkles, CreditCard, StickyNote, Trophy, Users, Video, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePrefs } from '../context/PrefsContext';
 import { useRealtime } from '../context/RealtimeContext';
@@ -33,6 +33,7 @@ export default function Layout() {
     { to: '/friends', icon: Users, label: t('nav.social') },
     { to: '/chats', icon: MessageCircle, label: t('nav.chats'), badge: unreadMessages },
     { to: '/files', icon: Folder, label: t('nav.files') },
+    { to: '/labs', icon: FlaskConical, label: t('nav.labs') },
     { to: '/notifications', icon: Bell, label: t('nav.notifications'), badge: unreadNotifications },
     { to: '/achievements', icon: Trophy, label: t('nav.achievements') },
     { to: '/subscription', icon: CreditCard, label: t('nav.subscription') },
