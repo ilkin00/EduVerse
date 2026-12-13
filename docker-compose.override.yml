@@ -1,0 +1,44 @@
+# Programlama Lab'ı için kod çalıştırma sandbox'ı. docker-compose bu dosyayı docker-compose.yml ile otomatik birleştirir.
+# Güvenlik: sandbox yalnızca 'internal' ağdadır (internete, postgres'e, redis'e ulaşamaz), kök dosya sistemi salt-okunur,
+# tüm capability'ler düşürülür (yalnızca uid değiştirme/temizlik için gerekenler kalır), bellek/CPU/süreç sınırlıdır.
+services:
+ sandbox:
+   build:
+     context: ./sandbox
+     network: host
+   container_name: eduverse-sandbox
+   restart: unless-stopped
+   environment:
+     - SANDBOX_KEY=${SANDBOX_KEY:-}
+     - MAX_CONCURRENT=3
+   networks:
+     - sandbox-net
+   read_only: true
+   tmpfs:
+     - /work:size=64m,mode=711
+     - /tmp:size=16m,mode=1777
+   cap_drop:
+     - ALL
+   cap_add:
+     - SETUID
+     - SETGID
+     - CHOWN
+     - DAC_OVERRIDE
+     - FOWNER
+     - KILL
+   security_opt:
+     - no-new-privileges:true
+   pids_limit: 256
+   mem_limit: 512m
+   cpus: 1.0
+
+ backend:
+   networks:
+     - eduverse-network
+     - sandbox-net
+
+networks:
+ sandbox-net:
+   driver: bridge
+   internal: true
+   name: eduverse-sandbox-net
