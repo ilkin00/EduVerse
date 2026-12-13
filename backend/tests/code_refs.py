@@ -1,0 +1,48 @@
+"""Her egzersiz için bağımsız referans çözümler (Python + JavaScript). Testler bunları sandbox'ta çalıştırıp
+egzersiz verisinin (beklenen çıktıların) doğruluğunu iki dilde çapraz doğrular. API'de gösterilmez."""
+
+PY = {
+'hello': 'print("Hello, World!")',
+'sum_two': 'a,b=map(int,input().split())\nprint(a+b)',
+'even_odd': 'n=int(input())\nprint("even" if n%2==0 else "odd")',
+'reverse_string': 'import sys\ns=sys.stdin.readline().rstrip("\\n")\nprint(s[::-1])',
+'factorial': 'n=int(input())\nr=1\nfor i in range(2,n+1): r*=i\nprint(r)',
+'fizzbuzz': 'n=int(input())\nfor i in range(1,n+1):\n    s=("Fizz" if i%3==0 else "")+("Buzz" if i%5==0 else "")\n    print(s or i)',
+'palindrome': 'import re\ns=re.sub(r"[^a-z0-9]","",input().lower())\nprint("YES" if s==s[::-1] else "NO")',
+'count_vowels': 'import sys\nprint(sum(1 for c in sys.stdin.readline() if c in "aeiouAEIOU"))',
+'min_max': 'input()\na=list(map(int,input().split()))\nprint(min(a),max(a))',
+'is_prime': 'n=int(input())\nok=n>1\ni=2\nwhile ok and i*i<=n:\n    if n%i==0: ok=False\n    i+=1\nprint("YES" if ok else "NO")',
+'fibonacci': 'n=int(input())\na,b=0,1\nfor _ in range(n): a,b=b,a+b\nprint(a)',
+'gcd': 'a,b=map(int,input().split())\nwhile b: a,b=b,a%b\nprint(a)',
+'to_binary': 'n=int(input())\nprint(format(n,"b"))',
+'word_frequency': 'd={}\nfor w in input().lower().split(): d[w]=d.get(w,0)+1\nfor w,c in sorted(d.items(),key=lambda x:(-x[1],x[0])): print(w,c)',
+'balanced_brackets': 's=input().strip()\nst=[]\nm={")":"(","]":"[","}":"{"}\nok=True\nfor c in s:\n    if c in "([{": st.append(c)\n    elif not st or st.pop()!=m[c]: ok=False;break\nprint("YES" if ok and not st else "NO")',
+'two_sum': 'n,t=map(int,input().split())\na=list(map(int,input().split()))\nr="-1"\nfor i in range(n):\n    for j in range(i+1,n):\n        if a[i]+a[j]==t: r=f"{i} {j}";break\n    if r!="-1": break\nprint(r)',
+'roman_numerals': 'n=int(input())\nr=""\nfor v,s in zip([1000,900,500,400,100,90,50,40,10,9,5,4,1],"M CM D CD C XC L XL X IX V IV I".split()):\n    r+=s*(n//v); n%=v\nprint(r)',
+'caesar_cipher': 'k=int(input())%26\nt=input()\nprint("".join(chr((ord(c)-(65 if c.isupper() else 97)+k)%26+(65 if c.isupper() else 97)) if "a"<=c.lower()<="z" else c for c in t))',
+'transpose': 'r,c=map(int,input().split())\nm=[input().split() for _ in range(r)]\nfor j in range(c): print(" ".join(m[i][j] for i in range(r)))',
+'collatz': 'n=int(input())\nk=0\nwhile n!=1:\n    n=n//2 if n%2==0 else 3*n+1\n    k+=1\nprint(k)',
+}
+
+JS = {
+'hello': 'console.log("Hello, World!");',
+'sum_two': 'const [a,b]=require("fs").readFileSync(0,"utf8").trim().split(/\\s+/).map(BigInt);console.log(String(a+b));',
+'even_odd': 'const n=Number(require("fs").readFileSync(0,"utf8").trim());console.log(Math.abs(n)%2===0?"even":"odd");',
+'reverse_string': 'const s=require("fs").readFileSync(0,"utf8").split("\\n")[0];console.log([...s].reverse().join(""));',
+'factorial': 'const n=Number(require("fs").readFileSync(0,"utf8").trim());let r=1n;for(let i=2n;i<=BigInt(n);i++)r*=i;console.log(String(r));',
+'fizzbuzz': 'const n=Number(require("fs").readFileSync(0,"utf8").trim());const o=[];for(let i=1;i<=n;i++){o.push(i%15===0?"FizzBuzz":i%3===0?"Fizz":i%5===0?"Buzz":String(i));}console.log(o.join("\\n"));',
+'palindrome': 'const s=require("fs").readFileSync(0,"utf8").split("\\n")[0].toLowerCase().replace(/[^a-z0-9]/g,"");console.log(s===s.split("").reverse().join("")?"YES":"NO");',
+'count_vowels': 'const s=require("fs").readFileSync(0,"utf8").split("\\n")[0];console.log((s.match(/[aeiou]/gi)||[]).length);',
+'min_max': 'const l=require("fs").readFileSync(0,"utf8").split("\\n");const a=l[1].trim().split(/\\s+/).map(Number);console.log(Math.min(...a)+" "+Math.max(...a));',
+'is_prime': 'const n=Number(require("fs").readFileSync(0,"utf8").trim());let ok=n>1;for(let i=2;ok&&i*i<=n;i++)if(n%i===0)ok=false;console.log(ok?"YES":"NO");',
+'fibonacci': 'const n=Number(require("fs").readFileSync(0,"utf8").trim());let a=0n,b=1n;for(let i=0;i<n;i++){[a,b]=[b,a+b];}console.log(String(a));',
+'gcd': 'let [a,b]=require("fs").readFileSync(0,"utf8").trim().split(/\\s+/).map(Number);while(b){[a,b]=[b,a%b];}console.log(a);',
+'to_binary': 'console.log(Number(require("fs").readFileSync(0,"utf8").trim()).toString(2));',
+'word_frequency': 'const w=require("fs").readFileSync(0,"utf8").toLowerCase().split(/\\s+/).filter(Boolean);const m=new Map();for(const x of w)m.set(x,(m.get(x)||0)+1);const e=[...m.entries()].sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:a[0]>b[0]?1:0));console.log(e.map(([k,v])=>k+" "+v).join("\\n"));',
+'balanced_brackets': 'const s=require("fs").readFileSync(0,"utf8").split("\\n")[0].trim();const st=[];const m={")":"(","]":"[","}":"{"};let ok=true;for(const c of s){if("([{".includes(c))st.push(c);else if(st.pop()!==m[c]){ok=false;break;}}console.log(ok&&st.length===0?"YES":"NO");',
+'two_sum': 'const l=require("fs").readFileSync(0,"utf8").split("\\n");const [n,t]=l[0].split(" ").map(Number);const a=l[1].split(" ").map(Number);let r="-1";outer:for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)if(a[i]+a[j]===t){r=i+" "+j;break outer;}console.log(r);',
+'roman_numerals': 'let n=Number(require("fs").readFileSync(0,"utf8").trim());const V=[[1000,"M"],[900,"CM"],[500,"D"],[400,"CD"],[100,"C"],[90,"XC"],[50,"L"],[40,"XL"],[10,"X"],[9,"IX"],[5,"V"],[4,"IV"],[1,"I"]];let r="";for(const [v,s] of V){while(n>=v){r+=s;n-=v;}}console.log(r);',
+'caesar_cipher': 'const l=require("fs").readFileSync(0,"utf8").split("\\n");const k=((Number(l[0])%26)+26)%26;console.log([...l[1]].map(c=>{if(/[A-Z]/.test(c))return String.fromCharCode((c.charCodeAt(0)-65+k)%26+65);if(/[a-z]/.test(c))return String.fromCharCode((c.charCodeAt(0)-97+k)%26+97);return c;}).join(""));',
+'transpose': 'const l=require("fs").readFileSync(0,"utf8").trim().split("\\n");const [r,c]=l[0].split(" ").map(Number);const m=l.slice(1,1+r).map(x=>x.split(" "));const o=[];for(let j=0;j<c;j++){const row=[];for(let i=0;i<r;i++)row.push(m[i][j]);o.push(row.join(" "));}console.log(o.join("\\n"));',
+'collatz': 'let n=BigInt(require("fs").readFileSync(0,"utf8").trim());let k=0;while(n!==1n){n=n%2n===0n?n/2n:3n*n+1n;k++;}console.log(k);',
+}

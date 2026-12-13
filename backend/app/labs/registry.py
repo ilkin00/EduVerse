@@ -16,12 +16,12 @@ LABS: List[dict] = [
         api_prefix='/labs/chemistry', author='Eduvers',
     ),
     dict(
-        slug='programming', category='programming', status='coming_soon', version='0.0.0', min_plan='premium', price_kopeks=0, icon='code', color='#6366F1',
+        slug='programming', category='programming', status='available', version='1.0.0', min_plan='premium', price_kopeks=0, icon='code', color='#6366F1',
         name=dict(tr='Programlama Laboratuvarı', en='Programming Lab', ru='Лаборатория программирования'),
-        tagline=dict(tr='Güvenli kod çalıştırma ve görevler (yakında)', en='Safe code execution and exercises (coming soon)', ru='Безопасный запуск кода (скоро)'),
-        description=dict(tr='Tarayıcıda/sunucuda izole ortamda Python ve JavaScript çalıştır, otomatik test edilen görevler çöz.',
-                         en='Run Python and JavaScript in an isolated sandbox and solve auto-graded exercises.', ru='Запускайте Python и JavaScript в изолированной среде.'),
-        features=['sandbox', 'exercises'], tags=['programming', 'python', 'code'], api_prefix='/labs/programming', author='Eduvers',
+        tagline=dict(tr='İzole ortamda kod çalıştır, otomatik test edilen görevler çöz', en='Run code in an isolated sandbox and solve auto-graded exercises', ru='Запускайте код в изолированной среде и решайте задачи с автопроверкой'),
+        description=dict(tr='Python ve JavaScript kodunu ağ erişimi olmayan, kaynak sınırlı bir sandbox’ta çalıştır. 20 kademeli egzersizi (girdi/çıktı tabanlı, gizli testlerle) otomatik değerlendirmeyle çöz; gönderimlerin ve ilerlemen kaydedilir.',
+                         en='Run Python and JavaScript in a network-isolated, resource-limited sandbox. Solve 20 graded exercises with hidden tests and automatic judging; your submissions and progress are saved.', ru='Запускайте Python и JavaScript в изолированной песочнице без сети и с лимитами ресурсов. Решайте 20 задач с автоматической проверкой и скрытыми тестами; отправки и прогресс сохраняются.'),
+        features=['sandbox', 'exercises', 'submissions', 'progress'], tags=['programming', 'python', 'javascript', 'code', 'yazılım', 'программирование'], api_prefix='/labs/programming', author='Eduvers',
     ),
     dict(
         slug='physics', category='science', status='coming_soon', version='0.0.0', min_plan='free', price_kopeks=0, icon='atom', color='#F59E0B',

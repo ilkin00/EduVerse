@@ -29,3 +29,19 @@ class LabExperiment(Base):
     notes = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class LabSubmission(Base):
+    """Programlama lab'ı: egzersiz gönderimleri (kod + sonuç özeti)."""
+    __tablename__ = "lab_submissions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    exercise_id = Column(String(60), nullable=False, index=True)
+    language = Column(String(20), nullable=False)
+    code = Column(Text, nullable=False)
+    verdict = Column(String(20), nullable=False)          # accepted | wrong_answer | runtime_error | time_limit | output_limit
+    passed = Column(Integer, nullable=False, default=0)
+    total = Column(Integer, nullable=False, default=0)
+    time_ms = Column(Integer, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

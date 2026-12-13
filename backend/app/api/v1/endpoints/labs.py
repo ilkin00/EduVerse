@@ -14,6 +14,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.auth import get_current_user
+from app.api.v1.endpoints.lab_code import build_router
 from app.core.database import get_db
 from app.core.plans import PLANS
 from app.labs import registry
@@ -248,6 +249,7 @@ def chem_prep(body: SolutionPrepRequest, user: User = Depends(chem_access)):
 
 
 router.include_router(chem)
+router.include_router(build_router(lab_access("programming")))      # /labs/programming/...
 
 
 # ================================================================= MAĞAZA

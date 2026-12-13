@@ -80,3 +80,15 @@ class ExperimentSave(BaseModel):
 class ExperimentUpdate(BaseModel):
     title: Optional[str] = Field(None, min_length=1, max_length=200)
     notes: Optional[str] = Field(None, max_length=5000)
+
+
+class CodeRunRequest(BaseModel):
+    language: str = Field(..., pattern="^(python|javascript)$")
+    code: str = Field(..., min_length=1, max_length=20000)
+    stdin: str = Field("", max_length=8000)
+    timeout: float = Field(5.0, ge=1, le=5)
+
+
+class CodeSubmitRequest(BaseModel):
+    language: str = Field(..., pattern="^(python|javascript)$")
+    code: str = Field(..., min_length=1, max_length=20000)
