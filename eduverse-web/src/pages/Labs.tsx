@@ -8,7 +8,7 @@ import { api } from '../lib/api';
 import { LabItem } from '../lib/lab';
 
 const ICONS: Record<string, any> = { flask: FlaskConical, code: Code2, atom: Atom };
-const ROUTES: Record<string, string> = { chemistry: '/labs/chemistry' };
+const ROUTES: Record<string, string> = { chemistry: '/labs/chemistry', programming: '/labs/programming' };
 
 function LabIcon({ lab, size = 48 }: { lab: LabItem; size?: number }) {
   const I = ICONS[lab.icon] || FlaskConical;

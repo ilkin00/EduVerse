@@ -22,6 +22,7 @@ import Payment from './pages/Payment';
 import Subscription from './pages/Subscription';
 import Labs from './pages/Labs';
 import ChemLab from './pages/ChemLab';
+import CodeLab from './pages/CodeLab';
 import AdminLayout from './pages/admin/AdminLayout';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import AdminPromos from './pages/admin/AdminPromos';
@@ -69,6 +70,7 @@ export default function App() {
         <Route path="settings" element={<SettingsPage />} />
         <Route path="labs" element={<Labs />} />
         <Route path="labs/chemistry" element={<ChemLab />} />
+        <Route path="labs/programming" element={<CodeLab />} />
         <Route path="subscription" element={<Subscription />} />
         <Route path="pay/:id" element={<Payment />} />
       </Route>
